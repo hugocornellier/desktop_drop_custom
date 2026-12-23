@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.8.4 (AgeLapse fork)
+
+* Based on upstream 0.8.4.
+* Adds `DropTarget.onDropReceived`, called with the item count as soon as files are dropped.
+* [macOS] Reads file details and bookmarks off the main thread, in parallel.
+
+## 0.8.4
+
+* fix: use builtInKotlin property to conditionally apply KGP [#500](https://github.com/MixinNetwork/flutter-plugins/pull/500)
+  by [loucass](https://github.com/loucass)
+
+## 0.8.3
+
+* [Android] Fix Kotlin configuration for AGP 8 and AGP 9 hosts [#498](https://github.com/MixinNetwork/flutter-plugins/pull/498)
+  by [loucass](https://github.com/loucass)
+
+## 0.8.2
+
+* [Android] Restore compatibility with Android Gradle Plugin versions below 9 by applying the Kotlin Gradle Plugin conditionally, while continuing to use built-in Kotlin on AGP 9 and later [#495](https://github.com/MixinNetwork/flutter-plugins/pull/495)
+  by [loucass](https://github.com/loucass)
+* [Android] Hosts on AGP versions below 9 must provide Kotlin Gradle Plugin 2.0.0 or later because `desktop_drop` uses the `kotlin.compilerOptions` DSL. Apps using an older KGP version must upgrade it before updating `desktop_drop`
+
+## 0.8.1
+
+* [desktop_drop] [Linux] register the `application/vnd.portal.filetransfer` drag target and deliver its key via a new `performOperation_portal` channel message
+* [desktop_drop] [Linux] resolve portal transfer keys through `org.freedesktop.portal.FileTransfer`, so drops from sandboxed sources yield openable document-portal paths
+* [desktop_drop] expose the raw drag payload in `DropDoneEvent.rawText` / `DropDoneDetails.rawText`
+
+## 0.8.0
+
+**BREAKING CHANGE**
+
+* [Android] Migrate to built-in Kotlin. Android host apps must use Android Gradle Plugin 9 or later.
+
+## 0.7.1
+
+* update worksapce
+* [desktop_drop_web] fix: loop readEntries() to retrieve all directory children on web [#473](https://github.com/MixinNetwork/flutter-plugins/pull/473)
+  by [TerryHuangHD](https://github.com/TerryHuangHD)
+* [desktop_drop]: `on_focus_in_event` should return `gboolean` [#472](https://github.com/MixinNetwork/flutter-plugins/pull/472)
+  by [imnotlxy](https://github.com/imnotlxy)
+* [worksapce]: fix foramt
+* Handle SMB URIs in Linux desktop_drop path parsing [#474](https://github.com/MixinNetwork/flutter-plugins/pull/474)
+  by [app/copilot-swe-agent](https://github.com/app/copilot-swe-agent)
+
 ## 0.7.0
 
 [Android] Upgrade Android compileSdk and Kotlin version. (#444) 

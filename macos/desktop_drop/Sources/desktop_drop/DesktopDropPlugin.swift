@@ -137,7 +137,8 @@ class DropTarget: NSView {
     // Calculate total item count for immediate feedback
     let itemCount: Int
     if !urls.isEmpty || !legacyList.isEmpty {
-      itemCount = urls.count + legacyList.count
+      // Finder puts the same files in both lists.
+      itemCount = Set(urls.map(\.path) + legacyList).count
     } else {
       itemCount = promiseReceivers?.count ?? 0
     }
@@ -203,8 +204,13 @@ class DropTarget: NSView {
         // Pre-allocate array with placeholders
         var results = [[String: Any]?](repeating: nil, count: allURLs.count)
 
-        DispatchQueue.concurrentPerform(iterations: allURLs.count) { index in
-          results[index] = processURL(allURLs[index], fromPromise: false)
+        // Each iteration writes only its own slot. Going through the buffer
+        // keeps the concurrent writes from racing on the array itself.
+        results.withUnsafeMutableBufferPointer { buffer in
+          let slots = UnsafeMutableBufferPointer(rebasing: buffer[...])
+          DispatchQueue.concurrentPerform(iterations: allURLs.count) { index in
+            slots[index] = processURL(allURLs[index], fromPromise: false)
+          }
         }
 
         // Collect non-nil results (filtering out duplicates that returned nil)

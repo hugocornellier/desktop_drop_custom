@@ -22,33 +22,46 @@ void on_drag_data_received(GtkWidget *widget, GdkDragContext *drag_context,
                            gint x, gint y, GtkSelectionData *sdata, guint info,
                            guint time, gpointer user_data) {
   auto *channel = static_cast<FlMethodChannel *>(user_data);
-  auto *data = gtk_selection_data_get_data(sdata);
-  double point[] = {double(x), double(y)};
+  const gchar *method_name = "performOperation_linux";
 
-  // Count items by counting newlines (each file URI is on its own line)
-  int item_count = 0;
-  if (data != nullptr) {
-    const gchar *p = (const gchar *)data;
-    while (*p) {
-      if (*p == '\n') item_count++;
-      p++;
-    }
-    // If data doesn't end with newline, add 1 for the last item
-    if (p > (const gchar *)data && *(p - 1) != '\n') item_count++;
+  // The portal target carries a one-time transfer key instead of URIs.
+  // Send it through its own method so Dart knows what it received.
+  g_autofree gchar *target_name = gdk_atom_name(gtk_selection_data_get_target(sdata));
+  if (target_name != nullptr &&
+      strcmp(target_name, "application/vnd.portal.filetransfer") == 0) {
+    method_name = "performOperation_portal";
   }
 
-  // IMMEDIATELY notify Dart that a drop was received (before processing).
-  // This allows the app to show instant feedback like "Preparing import..."
-  auto received_args = fl_value_new_list();
-  fl_value_append(received_args, fl_value_new_int(item_count));
-  fl_value_append(received_args, fl_value_new_float_list(point, 2));
+  // Selection data is not guaranteed to be NUL-terminated.
+  gint length = gtk_selection_data_get_length(sdata);
+  auto *data = gtk_selection_data_get_data(sdata);
+  if (data == nullptr || length < 0) {
+    return;
+  }
+  g_autofree gchar *payload =
+      g_strndup(reinterpret_cast<const gchar *>(data), length);
+
+  double point[] = {double(x), double(y)};
+
+  // Count the dropped items: one URI per line, or a single portal key.
+  int item_count = 0;
+  g_auto(GStrv) lines = g_strsplit(payload, "\n", -1);
+  for (gchar **line = lines; *line != nullptr; line++) {
+    if (*g_strstrip(*line) != '\0') item_count++;
+  }
+
+  // Notify Dart that a drop was received before it is processed, so the app
+  // can show instant feedback like "Preparing import...".
+  g_autoptr(FlValue) received_args = fl_value_new_list();
+  fl_value_append_take(received_args, fl_value_new_int(item_count));
+  fl_value_append_take(received_args, fl_value_new_float_list(point, 2));
   fl_method_channel_invoke_method(channel, "dropReceived", received_args,
                                   nullptr, nullptr, nullptr);
 
-  auto args = fl_value_new_list();
-  fl_value_append(args, fl_value_new_string((gchar *) data));
+  g_autoptr(FlValue) args = fl_value_new_list();
+  fl_value_append(args, fl_value_new_string(payload));
   fl_value_append(args, fl_value_new_float_list(point, 2));
-  fl_method_channel_invoke_method(channel, "performOperation_linux", args,
+  fl_method_channel_invoke_method(channel, method_name, args,
                                   nullptr, nullptr, nullptr);
 }
 
@@ -98,11 +111,11 @@ static void desktop_drop_plugin_init(DesktopDropPlugin *self) {
   }
 }
 
-static void on_focus_in_event(GtkWidget *widget, GdkEventFocus *event, gpointer user_data) {
+static gboolean on_focus_in_event(GtkWidget *widget, GdkEventFocus *event, gpointer user_data) {
   if (isKDE) {
     ignoreNext = TRUE;
   }
-  return;
+  return FALSE;
 }
 
 static void method_call_cb(FlMethodChannel *channel, FlMethodCall *method_call,
@@ -116,10 +129,13 @@ void desktop_drop_plugin_register_with_registrar(FlPluginRegistrar *registrar) {
       g_object_new(desktop_drop_plugin_get_type(), nullptr));
 
   auto *fl_view = fl_plugin_registrar_get_view(registrar);
+  // Register portal file transfer target FIRST (highest priority)
+  // then STRING, then URI targets
   static GtkTargetEntry entries[] = {
+      {strdup("application/vnd.portal.filetransfer"), GTK_TARGET_OTHER_APP, 0},
       {strdup("STRING"), GTK_TARGET_OTHER_APP, 0}
   };
-  gtk_drag_dest_set(GTK_WIDGET(fl_view), GTK_DEST_DEFAULT_ALL, entries, 1, GDK_ACTION_COPY);
+  gtk_drag_dest_set(GTK_WIDGET(fl_view), GTK_DEST_DEFAULT_ALL, entries, 2, GDK_ACTION_COPY);
   gtk_drag_dest_add_uri_targets(GTK_WIDGET(fl_view));
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
